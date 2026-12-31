@@ -551,15 +551,30 @@ function fixOldFonts(G) {
 /* ตัวหนาเทียม: ไฟล์พิมพ์ข้อความเดิมซ้ำทับที่เดิม (เยื้องกันนิดเดียว) เก็บไว้ชุดเดียวและจำไว้ว่าเป็นตัวหนา */
 function dropTwice(G) {
   var size = 16; while (size < G.length * 2) size *= 2;
-  var tab = new Int32Array(size), next = new Int32Array(G.length);
+  var tab = new Int32Array(size), next = new Int32Array(G.length), twin = new Int32Array(G.length), out = [], any = false, i, j, k;
   function at(u, x, y) { return (Math.imul(u, 73856093) ^ Math.imul(x, 19349663) ^ Math.imul(y, 83492791)) & (size - 1); }
-  return G.filter(function (g, i) {
+  function find(g) {
     var s = g.s || 1, d = s * 0.12, u = g.u.charCodeAt(0), xs = Math.floor((g.x + d) / s), ys = Math.floor((g.y + d) / s), x, y, k, q;
     for (x = Math.floor((g.x - d) / s); x <= xs; x++) for (y = Math.floor((g.y - d) / s); y <= ys; y++) for (k = tab[at(u, x, y)]; k; k = next[k - 1]) {
-      q = G[k - 1]; if (q.u === g.u && q.s === g.s && Math.abs(q.x - g.x) <= d && Math.abs(q.y - g.y) <= d) { q.tw = true; q.e = Math.max(q.e, g.e); return false; }
+      q = G[k - 1]; if (q.u === g.u && q.s === g.s && Math.abs(q.x - g.x) <= d && Math.abs(q.y - g.y) <= d) return k;
     }
-    k = at(u, Math.floor(g.x / s), Math.floor(g.y / s)); next[i] = tab[k]; tab[k] = i + 1; return true;
+    return 0;
+  }
+  G.forEach(function (g, i) {
+    if ((twin[i] = find(g))) { any = true; return; }
+    var s = g.s || 1, k = at(g.u.charCodeAt(0), Math.floor(g.x / s), Math.floor(g.y / s)); next[i] = tab[k]; tab[k] = i + 1;
   });
+  if (!any) return G;
+  /* ตรงกันแค่บางตัวในคำ = คนละข้อความที่วางทับกันพอดี ต้องเก็บไว้ ไม่อย่างนั้นตัวเลขจะหายไปหนึ่งหลัก */
+  for (i = 0; i < G.length; i = j) {
+    var n = 0, run = 0, most = 0;
+    for (j = i; j < G.length && (j === i || (G[j].s === G[i].s && Math.abs(G[j].y - G[j - 1].y) < G[i].s * 0.5 && Math.abs(G[j].x - G[j - 1].x - G[j - 1].w) < G[i].s * 0.2)); j++) { if (twin[j]) { n++; most = Math.max(most, ++run); } else run = 0; }
+    for (k = i; k < j; k++) {
+      var g = G[k], q = twin[k] ? G[twin[k] - 1] : null;
+      if (q && (n * 2 >= j - i || most > 3 || Math.abs(q.x - g.x) + Math.abs(q.y - g.y) < g.s * 0.03)) { q.tw = true; q.e = Math.max(q.e, g.e); } else out.push(g);
+    }
+  }
+  return out;
 }
 
 /* LaTeX วาดเครื่องหมายเหนือตัวอักษรยุโรปแยกจากตัวอักษร: \u00B4 + e ที่ซ้อนกัน = \u00E9 */
